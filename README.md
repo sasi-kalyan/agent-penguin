@@ -2,7 +2,7 @@
 
 Agent Penguin is an LLM-assisted assistant for administering remote RHEL servers. An LLM orchestrator proposes shell commands, guardrails check them, and the user approves or rejects each one before it runs over an SSH tunnel. Terminal output is streamed back to the orchestrator as context for the next step.
 
-![Agent Penguin high-level architecture](assets/image.png)
+![Agent Penguin high-level architecture](assets/agent-penguin-architecture.png)
 
 ## Architecture
 
