@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agent Penguin</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+    h1 { font-size: 1.5rem; }
+    fieldset { border: 1px solid #ccc; border-radius: 6px; margin-bottom: 1.5rem; padding: 1rem; }
+    label { display: block; margin-top: 0.75rem; font-weight: 600; }
+    input { width: 100%; box-sizing: border-box; padding: 0.5rem; margin-top: 0.25rem; font-size: 1rem; }
+    button { margin-top: 1rem; padding: 0.5rem 1rem; font-size: 1rem; cursor: pointer; }
+    button:disabled, input:disabled { cursor: not-allowed; opacity: 0.6; }
+    #status { margin-top: 1rem; padding: 0.75rem; border-radius: 6px; display: none; }
+    #status.ok { display: block; background: #e7f6ec; color: #17602c; }
+    #status.error { display: block; background: #fdecea; color: #8a1c12; }
+    #terminal-box { margin-top: 1rem; height: 420px; overflow: hidden; border-radius: 6px; background: #111; }
+    #terminal { margin: 0; height: 100%; overflow: auto; padding: 0.75rem; box-sizing: border-box; color: #e6e6e6;
+                font-family: Consolas, monospace; font-size: 0.9rem; white-space: pre; }
+  </style>
+</head>
+<body>
+  <h1>Agent Penguin</h1>
+
+  <form id="connect-form">
+    <fieldset>
+      <legend>Connection</legend>
+      <label for="hostname">Hostname</label>
+      <input id="hostname" value="bandit.labs.overthewire.org" required>
+
+      <label for="port">Port</label>
+      <input id="port" type="number" min="1" max="65535" value="2220" required>
+
+      <label for="username">Username</label>
+      <input id="username" value="bandit0" required>
+
+      <button type="submit" id="connect-btn">Open SSH session</button>
+    </fieldset>
+  </form>
+
+  <form id="command-form">
+    <fieldset>
+      <legend>Command</legend>
+      <label for="command">Command to run in the SSH window</label>
+      <input id="command" placeholder="ls -la" disabled required>
+      <button type="submit" id="send-btn" disabled>Send command</button>
+    </fieldset>
+  </form>
+
+  <div id="status"></div>
+  <div id="terminal-box"><pre id="terminal"></pre></div>
+
+  <script>
+    const connectForm = document.getElementById("connect-form");
+    const commandForm = document.getElementById("command-form");
+    const commandInput = document.getElementById("command");
+    const sendBtn = document.getElementById("send-btn");
+    const connectBtn = document.getElementById("connect-btn");
+    const statusBox = document.getElementById("status");
+    const terminal = document.getElementById("terminal");
+    let sessionId = null;
+    let pollTimer = null;
+
+    function showStatus(message, kind) {
+      statusBox.textContent = message;
+      statusBox.className = kind;
+    }
+
+    async function postJson(url, body) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const detail = Array.isArray(data.detail)
+          ? data.detail.map(d => `${d.loc.slice(-1)[0]}: ${d.msg}`).join("; ")
+          : data.detail;
+        throw new Error(detail || `Request failed (${res.status})`);
+      }
+      return data;
+    }
+
+    connectForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      connectBtn.disabled = true;
+      try {
+        const data = await postJson("/sessions", {
+          hostname: document.getElementById("hostname").value.trim(),
+          port: Number(document.getElementById("port").value),
+          username: document.getElementById("username").value.trim(),
+        });
+        sessionId = data.session_id;
+        commandInput.disabled = false;
+        sendBtn.disabled = false;
+        startOutputPolling();
+        showStatus(`SSH window opened for ${data.username}@${data.hostname}:${data.port}. Enter the password in that window.`, "ok");
+      } catch (err) {
+        showStatus(err.message, "error");
+      } finally {
+        connectBtn.disabled = false;
+      }
+    });
+
+    function startOutputPolling() {
+      if (pollTimer) clearInterval(pollTimer);
+      refreshOutput();
+      pollTimer = setInterval(refreshOutput, 1000);
+    }
+
+    async function refreshOutput() {
+      if (!sessionId) return;
+      try {
+        const res = await fetch(`/sessions/${encodeURIComponent(sessionId)}/output`);
+        if (!res.ok) return;
+        const { output } = await res.json();
+        if (terminal.textContent === output) return;
+        // Stay pinned to the bottom only if the user is already there.
+        const atBottom = terminal.scrollTop + terminal.clientHeight >= terminal.scrollHeight - 5;
+        terminal.textContent = output;
+        if (atBottom) terminal.scrollTop = terminal.scrollHeight;
+      } catch (err) {
+        // Transient polling errors are ignored; the next poll retries.
+      }
+    }
+
+    commandForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const command = commandInput.value.trim();
+      if (!sessionId || !command) return;
+      sendBtn.disabled = true;
+      try {
+        await postJson(`/sessions/${encodeURIComponent(sessionId)}/commands`, { command });
+        commandInput.value = "";
+        refreshOutput();
+        showStatus("Command sent to the SSH window.", "ok");
+      } catch (err) {
+        showStatus(err.message, "error");
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
