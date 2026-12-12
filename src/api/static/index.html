@@ -18,6 +18,26 @@
     #terminal-box { margin-top: 1rem; height: 420px; overflow: hidden; border-radius: 6px; background: #111; }
     #terminal { margin: 0; height: 100%; overflow: auto; padding: 0.75rem; box-sizing: border-box; color: #e6e6e6;
                 font-family: Consolas, monospace; font-size: 0.9rem; white-space: pre; }
+    textarea { width: 100%; box-sizing: border-box; padding: 0.5rem; margin-top: 0.25rem; font-size: 1rem; font-family: inherit; }
+    textarea:disabled { cursor: not-allowed; opacity: 0.6; }
+    .panel { margin-top: 1rem; padding: 1rem; border: 1px solid #ccc; border-radius: 6px; }
+    .panel h2 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+    .panel[hidden] { display: none; }
+    #pending-command { display: block; padding: 0.5rem; background: #f3f3f3; border-radius: 4px; font-family: Consolas, monospace; word-break: break-all; }
+    #approval { border-color: #c98a00; background: #fff8e5; }
+    .analysis-field { white-space: pre-wrap; margin: 0.25rem 0 0.75rem; }
+    select { width: 100%; box-sizing: border-box; padding: 0.5rem; margin-top: 0.25rem; font-size: 1rem; }
+    select:disabled { cursor: not-allowed; opacity: 0.6; }
+    .hint { margin: 0.25rem 0 0; font-size: 0.85rem; color: #666; }
+    #activity-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+    #activity-state { font-weight: 600; }
+    #timeline { margin-top: 0.75rem; max-height: 320px; overflow: auto; border: 1px solid #ddd; border-radius: 6px; padding: 0 0.75rem; }
+    .step { padding: 0.6rem 0; border-bottom: 1px solid #eee; font-size: 0.92rem; }
+    .step:last-child { border-bottom: 0; }
+    .step-meta { color: #666; font-size: 0.8rem; }
+    .step-text { margin: 0.2rem 0 0; white-space: pre-wrap; }
+    .step code { font-family: Consolas, monospace; background: #f3f3f3; padding: 0 0.25rem; border-radius: 3px; }
+    .step.blocked, .step.invalid { color: #8a1c12; }
   </style>
 </head>
 <body>
@@ -35,14 +55,59 @@
       <label for="username">Username</label>
       <input id="username" value="bandit0" required>
 
+      <label for="password">Password</label>
+      <input id="password" type="password" required>
+
       <button type="submit" id="connect-btn">Open SSH session</button>
     </fieldset>
   </form>
 
+  <form id="investigate-form">
+    <fieldset>
+      <legend>Investigate an issue</legend>
+      <label for="model">Model</label>
+      <select id="model"><option value="">Loading models...</option></select>
+      <p class="hint" id="model-hint">Models installed in your local Ollama. Pick the one that should investigate.</p>
+
+      <label for="problem">Describe the error or paste the log</label>
+      <textarea id="problem" rows="5" maxlength="4000" placeholder="e.g. httpd fails to start after the last deployment" disabled required></textarea>
+      <button type="submit" id="investigate-btn" disabled>Start investigation</button>
+    </fieldset>
+  </form>
+
+  <div id="activity" class="panel" hidden>
+    <h2>Model activity</h2>
+    <div id="activity-head">
+      <span id="activity-model"></span>
+      <span id="activity-state"></span>
+    </div>
+    <p class="hint">The reasoning shown is the model's own stated rationale for each step. It is not verified, so check it against the command output.</p>
+    <div id="timeline"></div>
+  </div>
+
+  <div id="approval" class="panel" hidden>
+    <h2>Approval needed</h2>
+    <p>The assistant wants to run this command on the server:</p>
+    <code id="pending-command"></code>
+    <p id="pending-reason"></p>
+    <button type="button" id="approve-btn">Approve and run</button>
+    <button type="button" id="reject-btn">Reject</button>
+  </div>
+
+  <div id="analysis" class="panel" hidden>
+    <h2>Analysis</h2>
+    <strong>Root cause</strong>
+    <div id="analysis-root-cause" class="analysis-field"></div>
+    <strong>Evidence</strong>
+    <div id="analysis-evidence" class="analysis-field"></div>
+    <strong>Recommendation</strong>
+    <div id="analysis-recommendation" class="analysis-field"></div>
+  </div>
+
   <form id="command-form">
     <fieldset>
-      <legend>Command</legend>
-      <label for="command">Command to run in the SSH window</label>
+      <legend>Manual command</legend>
+      <label for="command">Command to run on the server</label>
       <input id="command" placeholder="ls -la" disabled required>
       <button type="submit" id="send-btn" disabled>Send command</button>
     </fieldset>
@@ -59,12 +124,46 @@
     const connectBtn = document.getElementById("connect-btn");
     const statusBox = document.getElementById("status");
     const terminal = document.getElementById("terminal");
+    const investigateForm = document.getElementById("investigate-form");
+    const problemInput = document.getElementById("problem");
+    const investigateBtn = document.getElementById("investigate-btn");
+    const approvalBox = document.getElementById("approval");
+    const pendingCommand = document.getElementById("pending-command");
+    const pendingReason = document.getElementById("pending-reason");
+    const approveBtn = document.getElementById("approve-btn");
+    const rejectBtn = document.getElementById("reject-btn");
+    const analysisBox = document.getElementById("analysis");
+    const modelSelect = document.getElementById("model");
+    const modelHint = document.getElementById("model-hint");
+    const activityBox = document.getElementById("activity");
+    const activityModel = document.getElementById("activity-model");
+    const activityState = document.getElementById("activity-state");
+    const timeline = document.getElementById("timeline");
     let sessionId = null;
+    let investigationId = null;
+    let renderedEvents = 0;
     let pollTimer = null;
+    let phaseKey = "";
+    let phaseStart = 0;
+
+    const STATUS_LABELS = {
+      thinking: "Thinking",
+      running: "Running the approved command",
+      awaiting_approval: "Waiting for your approval",
+      completed: "Finished",
+      failed: "Failed",
+    };
 
     function showStatus(message, kind) {
       statusBox.textContent = message;
       statusBox.className = kind;
+    }
+
+    function appendToTerminal(text) {
+      // Stay pinned to the bottom only if the user is already there.
+      const atBottom = terminal.scrollTop + terminal.clientHeight >= terminal.scrollHeight - 5;
+      terminal.textContent += text;
+      if (atBottom) terminal.scrollTop = terminal.scrollHeight;
     }
 
     async function postJson(url, body) {
@@ -91,12 +190,15 @@
           hostname: document.getElementById("hostname").value.trim(),
           port: Number(document.getElementById("port").value),
           username: document.getElementById("username").value.trim(),
+          password: document.getElementById("password").value,
         });
         sessionId = data.session_id;
+        document.getElementById("password").value = "";
         commandInput.disabled = false;
         sendBtn.disabled = false;
-        startOutputPolling();
-        showStatus(`SSH window opened for ${data.username}@${data.hostname}:${data.port}. Enter the password in that window.`, "ok");
+        problemInput.disabled = false;
+        investigateBtn.disabled = false;
+        showStatus(`Connected to ${data.username}@${data.hostname}:${data.port}. A terminal window was also opened for you to watch.`, "ok");
       } catch (err) {
         showStatus(err.message, "error");
       } finally {
@@ -104,27 +206,183 @@
       }
     });
 
-    function startOutputPolling() {
-      if (pollTimer) clearInterval(pollTimer);
-      refreshOutput();
-      pollTimer = setInterval(refreshOutput, 1000);
+    function formatEvent(ev) {
+      if (ev.kind === "output") {
+        let block = `$ ${ev.command}\n`;
+        for (const text of [ev.stdout, ev.stderr]) {
+          if (text) block += text.endsWith("\n") ? text : text + "\n";
+        }
+        return block + `[exit ${ev.exit_status}]\n\n`;
+      }
+      if (ev.kind === "policy_rejected") return `[blocked by policy] ${ev.command}\n  ${ev.reason}\n\n`;
+      if (ev.kind === "denied") return `[rejected by you] ${ev.command}\n\n`;
+      return "";
     }
 
-    async function refreshOutput() {
-      if (!sessionId) return;
-      try {
-        const res = await fetch(`/sessions/${encodeURIComponent(sessionId)}/output`);
-        if (!res.ok) return;
-        const { output } = await res.json();
-        if (terminal.textContent === output) return;
-        // Stay pinned to the bottom only if the user is already there.
-        const atBottom = terminal.scrollTop + terminal.clientHeight >= terminal.scrollHeight - 5;
-        terminal.textContent = output;
-        if (atBottom) terminal.scrollTop = terminal.scrollHeight;
-      } catch (err) {
-        // Transient polling errors are ignored; the next poll retries.
+    function addStep(cssClass, meta, ...parts) {
+      const step = document.createElement("div");
+      step.className = `step ${cssClass}`;
+      if (meta) {
+        const metaEl = document.createElement("div");
+        metaEl.className = "step-meta";
+        metaEl.textContent = meta;
+        step.appendChild(metaEl);
+      }
+      for (const part of parts) {
+        const line = document.createElement("div");
+        line.className = "step-text";
+        for (const piece of part) {
+          if (piece.code) {
+            const code = document.createElement("code");
+            code.textContent = piece.code;
+            line.appendChild(code);
+          } else {
+            line.appendChild(document.createTextNode(piece));
+          }
+        }
+        step.appendChild(line);
+      }
+      const atBottom = timeline.scrollTop + timeline.clientHeight >= timeline.scrollHeight - 5;
+      timeline.appendChild(step);
+      if (atBottom) timeline.scrollTop = timeline.scrollHeight;
+    }
+
+    function addTimelineEvent(ev) {
+      if (ev.kind === "reasoning") {
+        const meta = `Step ${ev.step} \u00b7 ${ev.model} \u00b7 ${ev.seconds}s`;
+        const parts = [];
+        if (ev.thought) parts.push([`Reasoning: ${ev.thought}`]);
+        if (ev.action === "run_command") {
+          parts.push(["Proposes: ", { code: ev.command }, ev.reason ? ` \u2014 ${ev.reason}` : ""]);
+        } else if (ev.action === "final") {
+          parts.push(["Has enough evidence and wrote the final analysis."]);
+        } else {
+          parts.push(["The reply was not in the expected format. Asking again."]);
+        }
+        addStep(ev.action === "invalid" ? "invalid" : "", meta, ...parts);
+      } else if (ev.kind === "policy_rejected") {
+        addStep("blocked", "Policy check", ["Blocked ", { code: ev.command }, ` \u2014 ${ev.reason}. It was not shown for approval.`]);
+      } else if (ev.kind === "denied") {
+        addStep("", "Your decision", ["You rejected ", { code: ev.command }]);
+      } else if (ev.kind === "output") {
+        const hidden = Object.values(ev.redactions).reduce((a, b) => a + b, 0);
+        const note = hidden ? `, ${hidden} sensitive value(s) redacted before the model saw it` : "";
+        addStep("", "Command run", ["Ran ", { code: ev.command }, ` \u2014 exit ${ev.exit_status}${note}.`]);
       }
     }
+
+    function renderInvestigation(inv) {
+      investigationId = inv.id;
+      activityBox.hidden = false;
+      activityModel.textContent = `Model: ${inv.model}`;
+      for (const ev of inv.events.slice(renderedEvents)) {
+        addTimelineEvent(ev);
+        appendToTerminal(formatEvent(ev));
+      }
+      renderedEvents = inv.events.length;
+
+      const key = inv.status + inv.activity;
+      if (key !== phaseKey) { phaseKey = key; phaseStart = Date.now(); }
+      const label = inv.activity || STATUS_LABELS[inv.status] || inv.status;
+      const busy = inv.status === "thinking" || inv.status === "running";
+      activityState.textContent = busy ? `${label} \u00b7 ${Math.round((Date.now() - phaseStart) / 1000)}s` : label;
+
+      const waiting = inv.status === "awaiting_approval";
+      approvalBox.hidden = !waiting;
+      if (waiting) {
+        pendingCommand.textContent = inv.pending_command;
+        pendingReason.textContent = inv.pending_reason ? `Why: ${inv.pending_reason}` : "";
+      }
+      approveBtn.disabled = rejectBtn.disabled = false;
+      investigateBtn.disabled = busy || waiting;
+      modelSelect.disabled = busy || waiting;
+
+      analysisBox.hidden = inv.status !== "completed";
+      if (inv.analysis) {
+        document.getElementById("analysis-root-cause").textContent = inv.analysis.root_cause;
+        document.getElementById("analysis-evidence").textContent = inv.analysis.evidence;
+        document.getElementById("analysis-recommendation").textContent = inv.analysis.recommendation;
+      }
+
+      if (busy) {
+        showStatus(`${inv.model} is working (step ${inv.steps} of ${inv.max_steps}). A local model can take a minute per step.`, "ok");
+        return;
+      }
+      clearInterval(pollTimer);
+      if (inv.status === "failed") showStatus(inv.error || "The investigation failed.", "error");
+      else if (waiting) showStatus(`Waiting for your approval (step ${inv.steps} of ${inv.max_steps}).`, "ok");
+      else if (inv.status === "completed") showStatus("Investigation complete.", "ok");
+    }
+
+    function track(id) {
+      clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        try {
+          const res = await fetch(`/investigations/${encodeURIComponent(id)}`);
+          if (res.ok) renderInvestigation(await res.json());
+        } catch (err) {
+          // A missed poll is retried on the next tick.
+        }
+      }, 1000);
+    }
+
+    async function loadModels() {
+      try {
+        const res = await fetch("/models");
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+        if (!data.models.length) throw new Error("No models are installed in Ollama. Run `ollama pull qwen2.5-coder`.");
+        modelSelect.replaceChildren(...data.models.map(name => new Option(name, name)));
+        if (data.default) modelSelect.value = data.default;
+      } catch (err) {
+        modelSelect.replaceChildren(new Option("No model available", ""));
+        modelHint.textContent = err.message;
+        modelHint.style.color = "#8a1c12";
+      }
+    }
+    loadModels();
+
+    investigateForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const problem = problemInput.value.trim();
+      if (!sessionId || !problem) return;
+      if (!modelSelect.value) {
+        showStatus("Choose a model first. Make sure Ollama is running.", "error");
+        return;
+      }
+      investigateBtn.disabled = true;
+      modelSelect.disabled = true;
+      analysisBox.hidden = true;
+      approvalBox.hidden = true;
+      timeline.replaceChildren();
+      renderedEvents = 0;
+      phaseKey = "";
+      try {
+        const inv = await postJson(`/sessions/${encodeURIComponent(sessionId)}/investigations`, { problem, model: modelSelect.value });
+        renderInvestigation(inv);
+        track(inv.id);
+      } catch (err) {
+        showStatus(err.message, "error");
+        investigateBtn.disabled = false;
+        modelSelect.disabled = false;
+      }
+    });
+
+    async function decide(action) {
+      if (!investigationId) return;
+      approveBtn.disabled = rejectBtn.disabled = true;
+      try {
+        const inv = await postJson(`/investigations/${encodeURIComponent(investigationId)}/${action}`, {});
+        renderInvestigation(inv);
+        track(inv.id);
+      } catch (err) {
+        showStatus(err.message, "error");
+        approveBtn.disabled = rejectBtn.disabled = false;
+      }
+    }
+
+    approveBtn.addEventListener("click", () => decide("approve"));
+    rejectBtn.addEventListener("click", () => decide("reject"));
 
     commandForm.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -132,10 +390,14 @@
       if (!sessionId || !command) return;
       sendBtn.disabled = true;
       try {
-        await postJson(`/sessions/${encodeURIComponent(sessionId)}/commands`, { command });
+        const record = await postJson(`/sessions/${encodeURIComponent(sessionId)}/commands`, { command });
+        let block = `$ ${record.command}\n`;
+        if (record.sanitized_stdout) block += record.sanitized_stdout.endsWith("\n") ? record.sanitized_stdout : record.sanitized_stdout + "\n";
+        if (record.sanitized_stderr) block += record.sanitized_stderr.endsWith("\n") ? record.sanitized_stderr : record.sanitized_stderr + "\n";
+        block += `[exit ${record.exit_status}]\n\n`;
+        appendToTerminal(block);
         commandInput.value = "";
-        refreshOutput();
-        showStatus("Command sent to the SSH window.", "ok");
+        showStatus(`Command saved as record #${record.id}.`, "ok");
       } catch (err) {
         showStatus(err.message, "error");
       } finally {
