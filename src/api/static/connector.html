@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agent Penguin</title>
+  <title>Tunnelizer - Agent Penguin</title>
+  <link rel="stylesheet" href="/static/site.css">
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; color: #222; }
     h1 { font-size: 1.5rem; }
     fieldset { border: 1px solid #ccc; border-radius: 6px; margin-bottom: 1.5rem; padding: 1rem; }
     label { display: block; margin-top: 0.75rem; font-weight: 600; }
@@ -38,10 +38,23 @@
     .step-text { margin: 0.2rem 0 0; white-space: pre-wrap; }
     .step code { font-family: Consolas, monospace; background: #f3f3f3; padding: 0 0.25rem; border-radius: 3px; }
     .step.blocked, .step.invalid { color: #8a1c12; }
+    #live { margin-top: 0.75rem; }
+    #live[hidden] { display: none; }
+    #live-output { margin: 0.25rem 0 0; max-height: 220px; overflow: auto; background: #111; color: #e6e6e6; padding: 0.5rem;
+                   border-radius: 6px; font-family: Consolas, monospace; font-size: 0.85rem; white-space: pre-wrap; word-break: break-all; }
+    .badge { display: inline-block; margin: 0 0 1rem; padding: 0.25rem 0.6rem; border-radius: 999px; background: #e7f6ec; color: #17602c; font-size: 0.85rem; }
+    #audit-list { margin-top: 0.75rem; max-height: 260px; overflow: auto; border: 1px solid #ddd; border-radius: 6px; padding: 0 0.75rem; }
+    .audit-row { padding: 0.4rem 0; border-bottom: 1px solid #eee; font-size: 0.88rem; }
+    .audit-row:last-child { border-bottom: 0; }
+    .audit-row code { font-family: Consolas, monospace; background: #f3f3f3; padding: 0 0.25rem; border-radius: 3px; word-break: break-all; }
+    #audit-integrity { margin-left: 0.75rem; font-size: 0.9rem; }
+    #audit-integrity.bad { color: #8a1c12; font-weight: 600; }
   </style>
 </head>
 <body>
-  <h1>Agent Penguin</h1>
+  <main class="site-main">
+  <h1>Tunnelizer</h1>
+  <div class="badge">Read-only mode: only allowlisted commands can run, and each one needs your approval.</div>
 
   <form id="connect-form">
     <fieldset>
@@ -57,6 +70,7 @@
 
       <label for="password">Password</label>
       <input id="password" type="password" required>
+      <p style="color: #8a1c12; font-weight: 600; font-family: Consolas, monospace;">Test purpose only: use the provided credentials to connect to the Bandit lab server, Password:<span style="background-color: black; color: white; padding: 0 0.5rem;">bandit0</span></p>
 
       <button type="submit" id="connect-btn">Open SSH session</button>
     </fieldset>
@@ -83,6 +97,10 @@
     </div>
     <p class="hint">The reasoning shown is the model's own stated rationale for each step. It is not verified, so check it against the command output.</p>
     <div id="timeline"></div>
+    <div id="live" hidden>
+      <div class="step-meta" id="live-title"></div>
+      <pre id="live-output"></pre>
+    </div>
   </div>
 
   <div id="approval" class="panel" hidden>
@@ -104,6 +122,15 @@
     <div id="analysis-recommendation" class="analysis-field"></div>
   </div>
 
+  <div id="audit" class="panel" hidden>
+    <h2>Audit trail</h2>
+    <p class="hint">Every proposal, policy decision, approval and execution for this investigation. Entries are append-only and hash-chained.</p>
+    <button type="button" id="audit-refresh">Refresh</button>
+    <button type="button" id="audit-verify">Verify integrity</button>
+    <span id="audit-integrity"></span>
+    <div id="audit-list"></div>
+  </div>
+
   <form id="command-form">
     <fieldset>
       <legend>Manual command</legend>
@@ -115,7 +142,9 @@
 
   <div id="status"></div>
   <div id="terminal-box"><pre id="terminal"></pre></div>
+  </main>
 
+  <script src="/static/site.js"></script>
   <script>
     const connectForm = document.getElementById("connect-form");
     const commandForm = document.getElementById("command-form");
@@ -139,6 +168,12 @@
     const activityModel = document.getElementById("activity-model");
     const activityState = document.getElementById("activity-state");
     const timeline = document.getElementById("timeline");
+    const liveBox = document.getElementById("live");
+    const liveTitle = document.getElementById("live-title");
+    const liveOutput = document.getElementById("live-output");
+    const auditBox = document.getElementById("audit");
+    const auditList = document.getElementById("audit-list");
+    const auditIntegrity = document.getElementById("audit-integrity");
     let sessionId = null;
     let investigationId = null;
     let renderedEvents = 0;
@@ -271,15 +306,73 @@
       }
     }
 
+    function renderLive(live) {
+      liveBox.hidden = !live;
+      if (!live) return;
+      liveTitle.textContent = `Live output of $ ${live.command}${live.truncated ? " (truncated)" : ""} \u2014 sanitized`;
+      const atBottom = liveOutput.scrollTop + liveOutput.clientHeight >= liveOutput.scrollHeight - 5;
+      liveOutput.textContent = live.stdout + (live.stderr ? `\n[stderr]\n${live.stderr}` : "");
+      if (atBottom) liveOutput.scrollTop = liveOutput.scrollHeight;
+    }
+
+    function auditRow(entry) {
+      const row = document.createElement("div");
+      row.className = "audit-row";
+      const time = new Date(entry.ts).toLocaleTimeString();
+      row.appendChild(document.createTextNode(`#${entry.id} ${time} \u00b7 ${entry.actor} \u00b7 ${entry.event.replaceAll("_", " ")} `));
+      if (entry.command) {
+        const code = document.createElement("code");
+        code.textContent = entry.command;
+        row.appendChild(code);
+      }
+      return row;
+    }
+
+    async function loadAudit() {
+      if (!investigationId) return;
+      try {
+        const res = await fetch(`/audit?investigation_id=${encodeURIComponent(investigationId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        auditBox.hidden = false;
+        auditList.replaceChildren(...data.events.map(auditRow));
+        auditList.scrollTop = auditList.scrollHeight;
+      } catch (err) {
+        // The next refresh retries.
+      }
+    }
+
+    async function verifyAudit() {
+      auditIntegrity.className = "";
+      try {
+        const res = await fetch("/audit/verify");
+        const data = await res.json();
+        if (data.ok) {
+          auditIntegrity.textContent = `Chain intact: ${data.entries} entries, head ${data.head_hash.slice(0, 12)}\u2026`;
+        } else {
+          auditIntegrity.textContent = `Chain broken at entry #${data.first_invalid_id}`;
+          auditIntegrity.className = "bad";
+        }
+      } catch (err) {
+        auditIntegrity.textContent = "Could not verify the audit log.";
+        auditIntegrity.className = "bad";
+      }
+    }
+
+    document.getElementById("audit-refresh").addEventListener("click", loadAudit);
+    document.getElementById("audit-verify").addEventListener("click", verifyAudit);
+
     function renderInvestigation(inv) {
       investigationId = inv.id;
       activityBox.hidden = false;
       activityModel.textContent = `Model: ${inv.model}`;
+      const hasNewEvents = inv.events.length !== renderedEvents;
       for (const ev of inv.events.slice(renderedEvents)) {
         addTimelineEvent(ev);
         appendToTerminal(formatEvent(ev));
       }
       renderedEvents = inv.events.length;
+      renderLive(inv.live_output);
 
       const key = inv.status + inv.activity;
       if (key !== phaseKey) { phaseKey = key; phaseStart = Date.now(); }
@@ -304,6 +397,7 @@
         document.getElementById("analysis-recommendation").textContent = inv.analysis.recommendation;
       }
 
+      if (hasNewEvents || !busy) loadAudit();
       if (busy) {
         showStatus(`${inv.model} is working (step ${inv.steps} of ${inv.max_steps}). A local model can take a minute per step.`, "ok");
         return;
@@ -355,6 +449,9 @@
       analysisBox.hidden = true;
       approvalBox.hidden = true;
       timeline.replaceChildren();
+      auditList.replaceChildren();
+      auditIntegrity.textContent = "";
+      liveBox.hidden = true;
       renderedEvents = 0;
       phaseKey = "";
       try {

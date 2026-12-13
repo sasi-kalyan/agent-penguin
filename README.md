@@ -39,7 +39,11 @@ agent-penguin/
     │   ├── __init__.py         # Makes api a package so `fastapi dev` can import tunnel
     │   ├── main.py             # FastAPI app: session, command, and history endpoints
     │   └── static/
-    │       └── index.html      # Browser UI: connection form, command form, output box
+    │       ├── connector.html  # Tunnelizer page: connection form, investigation, audit, command form
+    │       ├── login.html      # Sign-in page
+    │       ├── blog.html       # Releases, features, and architecture
+    │       ├── site.css        # Shared header/footer styles
+    │       └── site.js         # Shared header (navigation), footer, and sign-in handling
     ├── guardrails/
     │   ├── validator.py        # Read-only command allowlist
     │   └── sanitizer.py        # Secret and sensitive-data redaction
@@ -49,7 +53,8 @@ agent-penguin/
     │   └── execution.py        # Validate, run, sanitize, and store one command
     ├── storage/
     │   ├── __init__.py
-    │   └── db.py               # SQLite storage for command outputs
+    │   ├── db.py               # SQLite storage for command outputs
+    │   └── audit.py            # Hash-chained, append-only audit log
     └── tunnel/
         ├── ssh_client.py       # Opens an SSH window and sends typed commands (CLI launcher)
         ├── ssh_runner.py       # paramiko runner: runs a command and captures stdout, stderr, exit code
@@ -66,7 +71,8 @@ agent-penguin/
 - **Terminal window** (`src/tunnel/ssh_client.py`): `open_ssh_window()` opens a Command Prompt window running `ssh user@host -p port` so the user can watch the session. The window is not read back. `send_command()` types into it and is used by the CLI launcher.
 - **Console input** (`src/tunnel/console_input.py`): attaches to the SSH console by process ID and writes keystrokes into its input queue. It runs as a separate helper process.
 - **API** (`src/api/main.py`), served with FastAPI:
-  - `GET /`: the browser UI.
+  - `GET /`: redirects to `/connector` when signed in, otherwise to `/login`. `GET /login`, `GET /connector` (sign-in required), and `GET /blog` serve the pages.
+  - `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `GET /auth/status`: sign-in endpoints. Every other endpoint except `/health` requires a signed-in user and returns 401 otherwise.
   - `GET /health`: health check.
   - `POST /sessions`: takes hostname, port, username, and password. It connects with paramiko and opens the terminal window. It returns a `session_id`. Returns 502 if the connection fails.
   - `POST /sessions/{session_id}/commands`: validates the command (403 if rejected), runs it, saves the sanitized output, and returns the record (`id`, `sanitized_stdout`, `sanitized_stderr`, `exit_status`, `redactions`, and more).
@@ -80,7 +86,22 @@ agent-penguin/
   - `GET /models`: lists the models installed in Ollama and the default. `POST .../investigations` accepts an optional `model` (400 if not installed).
 - **Model activity panel**: the browser shows the active model, a model selector, and a timeline of each step (model, duration, stated rationale, proposed command, policy rejections, outputs). Investigations run in a background thread and the browser polls `GET /investigations/{id}` every second. The rationale shown is the model's own stated explanation, not verified reasoning, and small models can overstate their evidence.
 - **LLM client** (`src/orchestrator/llm.py`): calls Ollama at `http://localhost:11434` with model `qwen2.5-coder`. Override with the `OLLAMA_URL` and `OLLAMA_MODEL` environment variables.
-- **Browser UI** (`src/api/static/index.html`): a connection form (with password) and a command form. Each command's `$ command`, stdout, stderr, and exit code are appended to a fixed-height box that scrolls.
+- **Live output**: `SSHRunner.run(command, timeout, on_output)` reads stdout and stderr as they arrive, and `timeout` is the total time allowed for the command. While an approved command runs, `GET /investigations/{id}` returns `live_output` (command, stdout, stderr, truncated). The live text is sanitized before it leaves the server, and the raw buffer is kept in memory only (capped at 50,000 characters) and dropped when the command ends.
+- **Audit log** (`src/storage/audit.py`): the `audit_log` table in the same SQLite file records who did what: session opened, investigation started, command proposed (actor `llm`), blocked (actor `validator`), approved or denied (actor `user`), started, finished or failed (actor `system`), and the final analysis. Entries hold only sanitized text, plus the raw-output hash and redaction counts. Each entry stores the hash of the previous one, and SQLite triggers refuse `UPDATE` and `DELETE`. If an approval cannot be recorded, the command does not run.
+  - `GET /audit?investigation_id=&session_id=&limit=`: returns entries in order.
+  - `GET /audit/verify`: recomputes the chain and returns `ok`, the entry count, the first invalid entry, and the head hash.
+  - The chain detects edits or deletions in the middle of the log. Someone who can rewrite the whole database file can rebuild it, and removing the newest entries is only visible if you saved an earlier head hash elsewhere. Export the head hash to an external system on a schedule, and keep the server-side logs described below.
+- **Sign-in** (`src/auth/users.py`, `src/api/security.py`): users are stored in the `users` table with scrypt-hashed passwords. A successful sign-in creates a server-side session (8 hours) whose random token is stored only as a hash, and the browser gets it in an `HttpOnly`, `SameSite=Strict` cookie. After 5 failed attempts for the same username and address, sign-in is blocked for 5 minutes. Changing a password signs that user out everywhere. Each user can see and use only their own sessions, investigations, and audit entries, and the audit log records the real username. Set `AGENT_PENGUIN_SECURE_COOKIES=1` when serving over HTTPS.
+- **Navigation and footer** (`site.js`): the header links to Tunnelizer (`/connector`), GitHub, and Blog, and shows the signed-in user with a Sign out button. The footer reads "Idea and agent created by sasi-kalyan | Agent Version 1.0", with the version taken from `GET /health`. Change `VERSION` and `GITHUB_URL` in `src/api/main.py`, and the links in `site.js`, to update them.
+- **Browser UI** (`src/api/static/connector.html`): a connection form (with password), an investigation form with the model selector, the model activity panel with a live output box, an audit trail panel with an integrity check, and a manual command form. Each command's `$ command`, stdout, stderr, and exit code are appended to a fixed-height box that scrolls.
+
+## Trusting what runs on the server
+
+The browser shows what the agent runs, but the server must also be able to refuse anything dangerous. Use these layers together:
+
+1. **Make writes impossible.** Connect with a dedicated least-privilege SSH account: no `sudo`, no write access to anything important, and read access only to what troubleshooting needs. This is the strongest control, because the server enforces it even if the validator has a gap.
+2. **Review in the browser.** Each command is shown in full before it runs, runs only after approval, and appears in the audit trail with who approved it.
+3. **Keep a record the app cannot change.** Enable `auditd` or `sshd` command logging for the agent's account on the Linux host, and compare it with the audit trail. For example, on RHEL: create the account (`useradd --create-home --shell /bin/bash penguin-ro`), do not add it to the `wheel` group, and add an `auditd` rule for its commands such as `-a always,exit -F arch=b64 -S execve -F auid=<uid of penguin-ro> -k penguin`. Adjust the details to your security policy.
 
 Removed: the console screen-buffer reader (`console_output.py` and `read_output`). It was limited to the window's scrollback, so long output was lost. The code is commented out in `ssh_client.py`.
 
@@ -90,11 +111,11 @@ Limitations:
 - Typing in the terminal window is not captured. Only commands sent through the API or browser are saved.
 - Commands that prompt for input (for example `sudo`) hang until the 60-second timeout.
 - Sessions are kept in memory and are lost when the API restarts. Stored outputs stay in SQLite.
-- The API has no authentication.
+- Passwords are checked with scrypt, but there is no self-service sign-up, password reset, or company single sign-on yet. Accounts are created on the server with `python src/auth/manage_users.py add <username>`.
+- The sign-in throttle is kept in memory and resets when the API restarts.
 - The allowlist and sanitizer are a prototype. `cat` and `grep` can read any file the SSH user can, so use a least-privilege account. The sanitizer is regex-based and can miss secrets or over-redact long strings.
 - Investigations are kept in memory and are lost when the API restarts. A 7B local model can take about 20–50 seconds per step, and its analysis can claim more than the evidence supports, so read the commands and outputs yourself.
-- There is no authentication or audit log yet.
-- Run the guardrail tests with `python -m unittest tests.test_guardrails` from the project root.
+- Run the tests with `python -m unittest discover -s tests` from the project root.
 
 
 ## Requirements
@@ -116,9 +137,17 @@ cd src\api
 fastapi dev main.py
 ```
 
-Open http://127.0.0.1:8000 in a browser. Ollama must be running with the `qwen2.5-coder` model pulled.
+Create a user first (run from the project root; it asks for a password of at least 10 characters), then start the server:
 
-1. Enter the hostname, port, username, and password, then click **Open SSH session**. The API connects with paramiko, and a Command Prompt window opens running `ssh` for you to watch.
+```powershell
+python src/auth/manage_users.py add <username>
+cd src\api
+fastapi dev main.py
+```
+
+Open http://127.0.0.1:8000 in a browser and sign in. Ollama must be running with the `qwen2.5-coder` model pulled.
+
+1. Enter the hostname, port, username, and password on the **Tunnelizer** page, then click **Open SSH session**. The API connects with paramiko, and a Command Prompt window opens running `ssh` for you to watch.
 2. Type a command in the **Command** box and click **Send command**. The command runs on the server, and its output appears in the box.
 3. Each command is saved to `data/agent_penguin.db`. To check it, run `GET /sessions/{session_id}/commands` or open the `/docs` page.
 4. To investigate an issue instead, describe it in **Investigate an issue** and click **Start investigation**. Review each proposed command in the approval panel and click **Approve and run** or **Reject**. The analysis (root cause, evidence, recommendation) appears when the assistant finishes.
@@ -146,10 +175,9 @@ Notes:
 
 - Orchestrator that connects the user, tunnel, guardrails, and LLM
 - LLM stage that reads saved command outputs from `command_outputs`
-- Persist investigations and add an audit log of proposals, approvals, and rejections
-- Audit logger for commands and approvals
+- Persist investigations (the audit log is already persistent)
 - Policy and knowledge-base files (`instructions.md`, `policies.md`, `knowledge-base.md`)
-- Session persistence, authentication, and a cross-platform terminal layer
+- Session persistence, authentication (so audit entries name the user), and a cross-platform terminal layer
 
 ---
 
