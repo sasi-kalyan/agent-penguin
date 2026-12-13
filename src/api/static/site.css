@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, sans-serif; color: var(--ink); min-height: 100vh; display: flex; flex-direction: column; }
 .site-header { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; padding: 0.75rem 1.5rem; border-bottom: 1px solid var(--line); background: #fafafa; }
-.brand { font-weight: 700; font-size: 1.15rem; color: var(--ink); text-decoration: none; }
+.brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 1.15rem; color: var(--ink); text-decoration: none; }
 .site-nav { display: flex; gap: 1rem; flex: 1; }
 .site-nav a { color: var(--muted); text-decoration: none; padding: 0.25rem 0.1rem; border-bottom: 2px solid transparent; }
 .site-nav a:hover { color: var(--ink); }

@@ -1,5 +1,7 @@
 # Agent Penguin
 
+<img src="src/api/static/logo.svg" alt="Agent Penguin logo" width="120">
+
 Agent Penguin is an LLM-assisted assistant for administering remote RHEL servers. An LLM orchestrator proposes shell commands, guardrails check them, and the user approves or rejects each one before it runs over an SSH tunnel. Terminal output is streamed back to the orchestrator as context for the next step.
 
 ![Agent Penguin high-level architecture](assets/agent-penguin-architecture.png)
@@ -43,7 +45,8 @@ agent-penguin/
     │       ├── login.html      # Sign-in page
     │       ├── blog.html       # Releases, features, and architecture
     │       ├── site.css        # Shared header/footer styles
-    │       └── site.js         # Shared header (navigation), footer, and sign-in handling
+    │       ├── site.js         # Shared header (navigation), footer, and sign-in handling
+    │       └── logo.svg        # Logo: a police-style penguin (header, favicon, sign-in page)
     ├── guardrails/
     │   ├── validator.py        # Read-only command allowlist
     │   └── sanitizer.py        # Secret and sensitive-data redaction

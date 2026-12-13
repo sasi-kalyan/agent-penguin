@@ -31,7 +31,9 @@
       nav.append(link);
     }
     const user = el("div", { className: "site-user", id: "site-user" });
-    return el("header", { className: "site-header" }, el("a", { className: "brand", href: "/" }, "Agent Penguin"), nav, user);
+    const brand = el("a", { className: "brand", href: "/" },
+      el("img", { src: "/static/logo.svg", alt: "", width: 32, height: 37 }), "Agent Penguin");
+    return el("header", { className: "site-header" }, brand, nav, user);
   }
 
   function buildFooter() {
@@ -66,6 +68,7 @@
     }
   }
 
+  document.head.append(el("link", { rel: "icon", type: "image/svg+xml", href: "/static/logo.svg" }));
   document.body.prepend(buildHeader());
   document.body.append(buildFooter());
   showUser();

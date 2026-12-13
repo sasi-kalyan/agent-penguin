@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280" role="img" aria-label="Agent Penguin">
+  <ellipse cx="98" cy="262" rx="22" ry="9" fill="#f59e0b"/>
+  <ellipse cx="142" cy="262" rx="22" ry="9" fill="#f59e0b"/>
+
+  <ellipse cx="45" cy="170" rx="19" ry="48" transform="rotate(8 45 170)" fill="#1e2a47"/>
+  <ellipse cx="195" cy="170" rx="19" ry="48" transform="rotate(-8 195 170)" fill="#1e2a47"/>
+
+  <ellipse cx="120" cy="168" rx="70" ry="93" fill="#1e2a47"/>
+  <ellipse cx="120" cy="196" rx="48" ry="60" fill="#fff"/>
+
+  <circle cx="102" cy="106" r="19" fill="#fff"/>
+  <circle cx="138" cy="106" r="19" fill="#fff"/>
+  <circle cx="105" cy="108" r="7" fill="#16213e"/>
+  <circle cx="135" cy="108" r="7" fill="#16213e"/>
+  <circle cx="107" cy="105" r="2.5" fill="#fff"/>
+  <circle cx="137" cy="105" r="2.5" fill="#fff"/>
+  <path d="M88 91 L113 99 M152 91 L127 99" stroke="#16213e" stroke-width="6" stroke-linecap="round"/>
+
+  <path d="M109 119 H131 L120 137 Z" fill="#f59e0b"/>
+
+  <path d="M71 63 C71 30 169 30 169 63 Z" fill="#2a4d8f"/>
+  <rect x="68" y="63" width="104" height="13" rx="5" fill="#16213e"/>
+  <path d="M70 77 H170 V82 C150 86 90 86 70 82 Z" fill="#0b1220"/>
+  <path d="M120 36 L123.5 43.5 L131.5 44.5 L125.5 50 L127 58 L120 54 L113 58 L114.5 50 L108.5 44.5 L116.5 43.5 Z" fill="#f7c242" stroke="#d99a1a" stroke-width="1"/>
+
+  <path d="M104 164 H136 V190 C136 200 128 206 120 210 C112 206 104 200 104 190 Z" fill="#f7c242" stroke="#b8860b" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M111 188 L117 195 L130 177" fill="none" stroke="#1e2a47" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
