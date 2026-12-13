@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 HELPER = Path(__file__).with_name("console_input.py")
-OUTPUT_HELPER = Path(__file__).with_name("console_output.py")
+# OUTPUT_HELPER = Path(__file__).with_name("console_output.py")  # screen-buffer capture (disabled)
 DEFAULT_HOST = "bandit.labs.overthewire.org"
 DEFAULT_USER = "bandit0"
 DEFAULT_PORT = 2220
@@ -55,15 +55,15 @@ def send_command(pid: int, command: str) -> None:
     )
 
 
-def read_output(pid: int) -> str:
-    """Return the text shown in the SSH window owned by process `pid`."""
-    result = subprocess.run(
-        [sys.executable, str(OUTPUT_HELPER), str(pid)],
-        creationflags=subprocess.CREATE_NO_WINDOW,
-        capture_output=True,
-        check=True,
-    )
-    return result.stdout.decode("utf-8", errors="replace")
+# def read_output(pid: int) -> str:
+#     """Return the text shown in the SSH window owned by process `pid`."""
+#     result = subprocess.run(
+#         [sys.executable, str(OUTPUT_HELPER), str(pid)],
+#         creationflags=subprocess.CREATE_NO_WINDOW,
+#         capture_output=True,
+#         check=True,
+#     )
+#     return result.stdout.decode("utf-8", errors="replace")
 
 
 def main() -> None:

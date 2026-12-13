@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blog - Agent Penguin</title>
+  <link rel="stylesheet" href="/static/site.css">
+  <style>
+    h1 { font-size: 1.6rem; }
+    h2 { font-size: 1.25rem; margin-top: 2rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--line); }
+    h3 { font-size: 1.05rem; margin-bottom: 0.25rem; }
+    .date { color: var(--muted); font-size: 0.85rem; }
+    img { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+    code { background: #f3f3f3; padding: 0 0.25rem; border-radius: 3px; }
+    li { margin: 0.25rem 0; }
+  </style>
+</head>
+<body>
+  <main class="site-main wide">
+    <h1>Agent Penguin blog</h1>
+    <p>Release notes, features and how the agent is built.</p>
+
+    <h2 id="releases">Releases</h2>
+    <h3>Version 1.0 <span class="date">December 2026</span></h3>
+    <ul>
+      <li>Sign-in with per-user sessions, and an audit trail that names the user.</li>
+      <li>Tunnelizer: connect to a server over SSH and describe the problem in the browser.</li>
+      <li>A local model (Ollama, default <code>qwen2.5-coder</code>) proposes read-only commands, one at a time.</li>
+      <li>Model selector and a "Model activity" panel that shows each step and the model's stated rationale.</li>
+      <li>Approval flow: every command is shown in full and runs only after you approve it.</li>
+      <li>Live, sanitized output while a command runs.</li>
+      <li>Hash-chained, append-only audit log with an integrity check.</li>
+    </ul>
+
+    <h2 id="features">Features</h2>
+    <ul>
+      <li><strong>Read-only guardrails.</strong> A deterministic allowlist blocks writes, shell operators, <code>sudo</code> and credential files before anything reaches the server.</li>
+      <li><strong>Sanitize before the model sees it.</strong> Passwords, keys, tokens, emails and IP addresses are redacted from command output and from your problem text.</li>
+      <li><strong>Sanitized-only storage.</strong> Raw output stays in memory. The database keeps the sanitized text, a hash of the raw output and the redaction counts.</li>
+      <li><strong>Capped investigations.</strong> At most six model calls, then a final answer or a failure.</li>
+      <li><strong>Local by default.</strong> The model runs on your own machine, so logs do not leave your network.</li>
+    </ul>
+
+    <h2 id="architecture">Architecture</h2>
+    <img src="/assets/agent-penguin-architecture.png" alt="Agent Penguin architecture diagram">
+    <ol>
+      <li>An engineer signs in and describes an error in the browser.</li>
+      <li>The orchestrator sanitizes the text and asks the local model what to check.</li>
+      <li>The model proposes one command. The validator checks it against the read-only allowlist.</li>
+      <li>The engineer approves or rejects the command in the browser.</li>
+      <li>An approved command runs over SSH, and its output is streamed back.</li>
+      <li>The output is sanitized and stored, and only the sanitized text goes back to the model.</li>
+      <li>The loop repeats until the model writes a root-cause analysis with evidence and a recommendation.</li>
+      <li>Every proposal, decision and execution is written to the audit log.</li>
+    </ol>
+    <p>The validator and the approval step are the real controls. The model's reasoning is shown to help you follow along, but it is not verified, so check it against the command output.</p>
+
+    <h2 id="trust">Trusting what runs on the server</h2>
+    <p>Connect with a dedicated least-privilege SSH account (no <code>sudo</code>, no write access), review each command before approving it, and keep host-side logging such as <code>auditd</code> as an independent record.</p>
+  </main>
+
+  <script src="/static/site.js"></script>
+</body>
+</html>
