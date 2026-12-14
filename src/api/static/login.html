@@ -23,8 +23,8 @@
   <main class="site-main">
     <form id="login-form">
       <img src="/static/logo.svg" alt="Agent Penguin" width="110" class="login-logo">
-      <h1>Sign in</h1>
-      <p>Sign in to connect to a server and run investigations.</p>
+      <h1 id="form-title">Sign in</h1>
+      <p id="form-intro">Sign in to connect to a server and run investigations.</p>
       <label for="username">Username</label>
       <input id="username" autocomplete="username" maxlength="64" required autofocus>
       <label for="password">Password</label>
@@ -46,11 +46,17 @@
       message.className = kind;
     }
 
+    let setupMode = false;
+
     fetch("/auth/status").then(r => r.json()).then(data => {
       if (!data.has_users) {
-        const code = document.createElement("code");
-        code.textContent = "python src/auth/manage_users.py add <username>";
-        show(["No users exist yet. Create one on the server with ", code, "."], "info");
+        setupMode = true;
+        document.title = "Set up - Agent Penguin";
+        document.getElementById("form-title").textContent = "Welcome - create your account";
+        document.getElementById("form-intro").textContent =
+          "First run: choose a username and a password (10 or more characters). This account protects access to this app.";
+        document.getElementById("password").autocomplete = "new-password";
+        button.textContent = "Create account";
       }
     }).catch(() => {});
 
@@ -58,7 +64,7 @@
       event.preventDefault();
       button.disabled = true;
       try {
-        const res = await fetch("/auth/login", {
+        const res = await fetch(setupMode ? "/auth/setup" : "/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

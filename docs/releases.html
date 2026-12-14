@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Releases - Agent Penguin</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+  <div class="banner"><strong>Beta - for testing only.</strong> Tested on OverTheWire Bandit servers, not on real production systems.</div>
+  <header class="site">
+    <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="32" height="37">Agent Penguin</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="usage.html">Usage</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="security.html">Security</a>
+      <a href="releases.html" aria-current="page">Releases</a>
+      <a href="status.html">Status</a>
+      <a href="https://github.com/sasi-kalyan/agent-penguin" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Releases and roadmap</h1>
+    <p>Downloads and full release notes are on the <a href="https://github.com/sasi-kalyan/agent-penguin/releases" target="_blank" rel="noopener noreferrer">GitHub Releases page</a>.</p>
+
+    <h2>Version 1.0.0-beta <span class="date">December 2026</span></h2>
+    <p>The first public prototype. It is for testing only. See the <a href="status.html">status page</a>.</p>
+    <h3>Investigation</h3>
+    <ul>
+      <li>A local model (Ollama, default <code>qwen2.5-coder</code>) proposes read-only commands, one at a time, with a cap of six model calls per investigation.</li>
+      <li>Model selector, and a Model activity panel that shows each step and the model's stated rationale.</li>
+      <li>Approval flow: every command is shown in full and runs only after you approve it.</li>
+      <li>Live, sanitized output while a command runs.</li>
+    </ul>
+    <h3>Guardrails and data handling</h3>
+    <ul>
+      <li>Deterministic read-only command allowlist.</li>
+      <li>Sanitizer for secrets and sensitive data, applied to output and to the problem text.</li>
+      <li>Sanitized-only storage in SQLite, with a hash of the raw output and redaction counts.</li>
+    </ul>
+    <h3>Trust and access</h3>
+    <ul>
+      <li>Sign-in with per-user sessions and per-user isolation.</li>
+      <li>Hash-chained, append-only audit log with an integrity check.</li>
+      <li>First-run account setup.</li>
+    </ul>
+    <h3>Packaging</h3>
+    <ul>
+      <li>Windows app (<code>AgentPenguin.exe</code>) and a Docker image with a compose file that includes Ollama.</li>
+      <li>The separate Windows terminal window is off by default. Commands run through the app's own SSH connection, and every command is shown in the browser and recorded in the audit trail.</li>
+    </ul>
+
+    <h2>Roadmap</h2>
+    <p>These are ideas, not promises, and the order may change.</p>
+    <ul>
+      <li>Test against real, non-lab Linux servers (RHEL), starting with non-production ones.</li>
+      <li>Persist investigations and sessions across restarts.</li>
+      <li>SSH host-key verification, and key-based or vault-based credentials.</li>
+      <li>Policy and knowledge-base files so teams can tune what the agent may do and what it knows.</li>
+      <li>HTTPS support, single sign-on and password reset.</li>
+      <li>Code-signed Windows builds, and Linux and macOS packages.</li>
+      <li>A paid edition with additional features. This is a future idea. The current beta is free.</li>
+    </ul>
+  </main>
+
+  <footer class="site">Idea and agent created by <a href="https://github.com/sasi-kalyan" target="_blank" rel="noopener noreferrer">sasi-kalyan</a> | Agent Version 1.0.0-beta</footer>
+</body>
+</html>

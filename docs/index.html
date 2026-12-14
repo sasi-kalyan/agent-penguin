@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agent Penguin - LLM-assisted server troubleshooting (beta)</title>
+  <meta name="description" content="Agent Penguin helps engineers troubleshoot remote Linux servers with a local LLM, read-only commands, and approval for every step. Beta, for testing only.">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+  <div class="banner"><strong>Beta - for testing only.</strong> Tested on OverTheWire Bandit servers, not on real production systems.</div>
+  <header class="site">
+    <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="32" height="37">Agent Penguin</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html" aria-current="page">Home</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="usage.html">Usage</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="security.html">Security</a>
+      <a href="releases.html">Releases</a>
+      <a href="status.html">Status</a>
+      <a href="https://github.com/sasi-kalyan/agent-penguin" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <img src="assets/logo.svg" alt="Agent Penguin logo">
+      <h1>Agent Penguin</h1>
+      <p class="lead">An assistant that helps engineers troubleshoot remote Linux servers. A local AI model suggests read-only commands, and you approve every one before it runs.</p>
+      <div class="cta">
+        <a class="btn primary" href="getting-started.html">Get started</a>
+        <a class="btn" href="architecture.html">How it works</a>
+        <a class="btn" href="https://github.com/sasi-kalyan/agent-penguin" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+      </div>
+    </section>
+
+    <div class="notice"><strong>Prototype for testing only.</strong> Version 1.0.0-beta has been tested on OverTheWire Bandit servers. It has not been tested on real production instances. Development is in progress, so do not point it at production servers. See the <a href="status.html">status page</a>.</div>
+
+    <h2>What is Agent Penguin?</h2>
+    <p>When a server misbehaves, an engineer usually types a series of commands, reads the output, and decides what to check next. Agent Penguin helps with that loop. You describe the problem in your browser. The agent asks a language model what to check, proposes one command at a time, and shows it to you. If you approve it, the command runs over SSH, and the cleaned-up output goes back to the model. This repeats until the model writes a root-cause analysis with the evidence and a recommendation.</p>
+
+    <h2>Why it is built this way</h2>
+    <div class="grid">
+      <div class="card"><h3>You stay in control</h3><p>Every command is shown in full and runs only after you approve it.</p></div>
+      <div class="card"><h3>Read-only by design</h3><p>A deterministic allowlist blocks writes, shell operators, <code>sudo</code> and credential files before anything reaches the server.</p></div>
+      <div class="card"><h3>Sensitive data is removed</h3><p>Passwords, keys, tokens, emails and IP addresses are redacted before output is stored or sent to the model.</p></div>
+      <div class="card"><h3>Local model</h3><p>The model runs on your own machine through Ollama, so logs do not leave your network.</p></div>
+      <div class="card"><h3>Everything is recorded</h3><p>A tamper-evident audit log records who proposed, approved and ran each command.</p></div>
+      <div class="card"><h3>Easy to install</h3><p>A Windows app or a Docker image. No Python setup needed for users.</p></div>
+    </div>
+
+    <h2>Where to go next</h2>
+    <ul>
+      <li><a href="getting-started.html">Getting started</a>: install it and make your first connection.</li>
+      <li><a href="usage.html">Usage guide</a>: run an investigation step by step.</li>
+      <li><a href="architecture.html">Architecture</a>: how the pieces fit together.</li>
+      <li><a href="security.html">Security</a>: what protects the server and what does not.</li>
+      <li><a href="status.html">Status</a>: what "beta" means and what has been tested.</li>
+    </ul>
+  </main>
+
+  <footer class="site">Idea and agent created by <a href="https://github.com/sasi-kalyan" target="_blank" rel="noopener noreferrer">sasi-kalyan</a> | Agent Version 1.0.0-beta</footer>
+</body>
+</html>

@@ -1,0 +1,30 @@
+# Agent Penguin (beta, for testing only) + a local Ollama model server.
+# Start:  docker compose up -d
+# Model:  docker compose exec ollama ollama pull qwen2.5-coder
+# Open:   http://localhost:8000
+services:
+  agent-penguin:
+    build: .
+    ports:
+      # Bound to this machine only. Put a TLS reverse proxy in front before exposing it further.
+      - "127.0.0.1:8000:8000"
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder}
+      # Inside Docker the browser reaches the app through the bridge network, not loopback.
+      AGENT_PENGUIN_ALLOW_REMOTE_SETUP: "1"
+    volumes:
+      - penguin-data:/data
+    depends_on:
+      - ollama
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  penguin-data:
+  ollama-models:

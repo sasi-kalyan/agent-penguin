@@ -125,5 +125,36 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(bob.post("/investigations/i1/approve").status_code, 404)
 
 
+class FirstRunSetupTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = patch.object(db, "DB_PATH", Path(tmp.name) / "test.db")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_first_user_is_created_and_signed_in_then_setup_closes(self):
+        client = TestClient(main.app, follow_redirects=False)
+        self.assertFalse(client.get("/auth/status").json()["has_users"])
+        res = client.post("/auth/setup", json={"username": "owner", "password": PASSWORD})
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(client.get("/auth/me").json(), {"username": "owner"})
+        again = client.post("/auth/setup", json={"username": "other", "password": PASSWORD})
+        self.assertEqual(again.status_code, 409)
+
+    def test_setup_rejects_weak_passwords(self):
+        client = TestClient(main.app, follow_redirects=False)
+        res = client.post("/auth/setup", json={"username": "owner", "password": "short"})
+        self.assertEqual(res.status_code, 422)
+        self.assertFalse(users.has_users())
+
+    def test_setup_is_refused_from_other_machines_unless_allowed(self):
+        remote = TestClient(main.app, follow_redirects=False, client=("10.0.0.5", 5000))
+        body = {"username": "owner", "password": PASSWORD}
+        self.assertEqual(remote.post("/auth/setup", json=body).status_code, 403)
+        with patch.object(main, "ALLOW_REMOTE_SETUP", True):
+            self.assertEqual(remote.post("/auth/setup", json=body).status_code, 201)
+
+
 if __name__ == "__main__":
     unittest.main()

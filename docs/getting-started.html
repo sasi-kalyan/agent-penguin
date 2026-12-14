@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Getting started - Agent Penguin</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+  <div class="banner"><strong>Beta - for testing only.</strong> Tested on OverTheWire Bandit servers, not on real production systems.</div>
+  <header class="site">
+    <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="32" height="37">Agent Penguin</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="getting-started.html" aria-current="page">Getting started</a>
+      <a href="usage.html">Usage</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="security.html">Security</a>
+      <a href="releases.html">Releases</a>
+      <a href="status.html">Status</a>
+      <a href="https://github.com/sasi-kalyan/agent-penguin" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Getting started</h1>
+    <p>Agent Penguin runs on your own machine or inside your own network. Nothing is hosted for you. Pick one of the options below.</p>
+
+    <div class="notice">Use it only on test servers for now. See the <a href="status.html">status page</a>.</div>
+
+    <h2>Before you start</h2>
+    <ul>
+      <li><strong>Ollama</strong> with a model pulled, for example <code>qwen2.5-coder</code>. Get Ollama from <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">ollama.com</a>. It is not bundled, because models are several gigabytes.</li>
+      <li>A Linux server you can reach over SSH, and an SSH account for it. A least-privilege read-only account is strongly recommended (see <a href="security.html">Security</a>).</li>
+    </ul>
+    <pre><code>ollama pull qwen2.5-coder</code></pre>
+
+    <h2>Option 1: Windows app</h2>
+    <ol>
+      <li>Download <code>AgentPenguin-windows.zip</code> from the <a href="https://github.com/sasi-kalyan/agent-penguin/releases" target="_blank" rel="noopener noreferrer">Releases page</a>.</li>
+      <li>Unzip it and run <code>AgentPenguin.exe</code>. A console window shows the server log. Closing it stops the app.</li>
+      <li>Your browser opens at <code>http://127.0.0.1:8000</code>.</li>
+    </ol>
+    <p>The app is not code-signed yet, so Windows SmartScreen may warn the first time you run it. Your data is stored in <code>%APPDATA%\AgentPenguin</code>.</p>
+
+    <h2>Option 2: Docker</h2>
+    <p>This starts Agent Penguin and an Ollama server together.</p>
+    <pre><code>docker compose up -d
+docker compose exec ollama ollama pull qwen2.5-coder</code></pre>
+    <p>Then open <code>http://localhost:8000</code>. The port is bound to your machine only. Put a TLS reverse proxy in front before exposing it to others. The Ollama container uses the CPU only unless you add GPU settings, so a 7B model can be slow.</p>
+
+    <h2>Option 3: From source</h2>
+    <p>You need Python 3.12 or newer.</p>
+    <pre><code>git clone https://github.com/sasi-kalyan/agent-penguin.git
+cd agent-penguin
+pip install -r src/requirements.txt
+python src/launcher.py</code></pre>
+    <p>The launcher accepts <code>--host</code>, <code>--port</code> and <code>--no-browser</code>.</p>
+
+    <h2>First run</h2>
+    <ol>
+      <li>The sign-in page asks you to create the first account. Choose a username and a password of at least 10 characters. This is only allowed from the same machine (or inside Docker).</li>
+      <li>Open <strong>Tunnelizer</strong> in the top menu, enter the hostname, port, username and password of your SSH account, and click <strong>Open SSH session</strong>.</li>
+      <li>Continue with the <a href="usage.html">usage guide</a>.</li>
+    </ol>
+    <div class="note">The SSH password is typed once in the browser and kept in memory only. By default no separate terminal window opens. On Windows you can turn one on with the <code>AGENT_PENGUIN_OPEN_TERMINAL=1</code> environment variable, but it is only a viewer and asks for the password again.</div>
+
+    <h2>Settings</h2>
+    <table>
+      <tr><th>Environment variable</th><th>What it does</th></tr>
+      <tr><td><code>OLLAMA_URL</code></td><td>Where Ollama listens. Default <code>http://localhost:11434</code>.</td></tr>
+      <tr><td><code>OLLAMA_MODEL</code></td><td>Default model. Default <code>qwen2.5-coder</code>. You can also pick a model in the browser.</td></tr>
+      <tr><td><code>AGENT_PENGUIN_DATA_DIR</code></td><td>Where the database is stored.</td></tr>
+      <tr><td><code>AGENT_PENGUIN_SECURE_COOKIES</code></td><td>Set to <code>1</code> when serving over HTTPS.</td></tr>
+      <tr><td><code>AGENT_PENGUIN_OPEN_TERMINAL</code></td><td>Set to <code>1</code> to also open a Windows terminal window (optional viewer).</td></tr>
+      <tr><td><code>AGENT_PENGUIN_ALLOW_REMOTE_SETUP</code></td><td>Set to <code>1</code> to allow first-run account setup from another machine. The Docker setup uses it.</td></tr>
+    </table>
+  </main>
+
+  <footer class="site">Idea and agent created by <a href="https://github.com/sasi-kalyan" target="_blank" rel="noopener noreferrer">sasi-kalyan</a> | Agent Version 1.0.0-beta</footer>
+</body>
+</html>

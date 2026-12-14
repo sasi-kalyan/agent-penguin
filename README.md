@@ -6,6 +6,19 @@ Agent Penguin is an LLM-assisted assistant for administering remote RHEL servers
 
 ![Agent Penguin high-level architecture](assets/agent-penguin-architecture.png)
 
+> **Beta (v1.0.0-beta), for testing only.** Tested on OverTheWire Bandit servers, not on real production systems. Development is in progress; do not point it at production servers.
+
+## Documentation
+
+The docs site lives in `docs/` (plain HTML, no build step): home, getting started, usage, architecture, security, releases and status. After you push, turn it on in GitHub under Settings, then Pages, then "Deploy from a branch", branch `main`, folder `/docs`. It will be served at https://sasi-kalyan.github.io/agent-penguin/.
+
+## Install
+
+- **Windows app:** download `AgentPenguin-windows.zip` from the Releases page, unzip it, and run `AgentPenguin.exe`. The browser opens at http://127.0.0.1:8000 and asks you to create the first account. The Windows app is not code-signed, so SmartScreen may warn.
+- **Docker:** `docker compose up -d`, then `docker compose exec ollama ollama pull qwen2.5-coder`, then open http://localhost:8000.
+- Investigations need [Ollama](https://ollama.com) with a model such as `qwen2.5-coder`. It is not bundled.
+- **Building a release:** push a tag such as `v1.0.0-beta`. The workflow in `.github/workflows/release.yml` runs the tests, builds the Windows zip and the Docker image (published to ghcr.io), and attaches the zip to a GitHub Release. To build the Windows app locally, run `powershell -File build\build_exe.ps1`.
+
 ## Architecture
 
 | Component | Role | Status |
@@ -77,7 +90,7 @@ agent-penguin/
   - `GET /`: redirects to `/connector` when signed in, otherwise to `/login`. `GET /login`, `GET /connector` (sign-in required), and `GET /blog` serve the pages.
   - `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `GET /auth/status`: sign-in endpoints. Every other endpoint except `/health` requires a signed-in user and returns 401 otherwise.
   - `GET /health`: health check.
-  - `POST /sessions`: takes hostname, port, username, and password. It connects with paramiko and opens the terminal window. It returns a `session_id`. Returns 502 if the connection fails.
+  - `POST /sessions`: takes hostname, port, username, and password. It connects with paramiko (the terminal window opens only if `AGENT_PENGUIN_OPEN_TERMINAL=1`). It returns a `session_id`. Returns 502 if the connection fails.
   - `POST /sessions/{session_id}/commands`: validates the command (403 if rejected), runs it, saves the sanitized output, and returns the record (`id`, `sanitized_stdout`, `sanitized_stderr`, `exit_status`, `redactions`, and more).
   - `GET /sessions/{session_id}/commands`: lists the saved records for a session.
   - `GET /commands/{record_id}`: returns one saved record.
@@ -110,8 +123,7 @@ Removed: the console screen-buffer reader (`console_output.py` and `read_output`
 
 Limitations:
 
-- The password is typed in the browser form and again in the terminal window, because the terminal's `ssh` asks for it separately. The browser password is held in memory only.
-- Typing in the terminal window is not captured. Only commands sent through the API or browser are saved.
+- The password is typed once, in the browser form, and is held in memory only. The optional terminal window (`AGENT_PENGUIN_OPEN_TERMINAL=1`, Windows only) is off by default; if you turn it on, its own `ssh` login asks for the password again, and nothing typed there is captured.
 - Commands that prompt for input (for example `sudo`) hang until the 60-second timeout.
 - Sessions are kept in memory and are lost when the API restarts. Stored outputs stay in SQLite.
 - Passwords are checked with scrypt, but there is no self-service sign-up, password reset, or company single sign-on yet. Accounts are created on the server with `python src/auth/manage_users.py add <username>`.

@@ -1,10 +1,24 @@
 """SQLite storage for sanitized command outputs. Raw output is never written here."""
 import json
+import os
 import sqlite3
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parents[2] / "data" / "agent_penguin.db"
+
+def default_data_dir() -> Path:
+    """AGENT_PENGUIN_DATA_DIR wins; a packaged app uses a per-user folder; a source checkout uses ./data."""
+    override = os.environ.get("AGENT_PENGUIN_DATA_DIR")
+    if override:
+        return Path(override)
+    if getattr(sys, "frozen", False):
+        base = os.environ.get("APPDATA") or os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+        return Path(base) / "AgentPenguin"
+    return Path(__file__).resolve().parents[2] / "data"
+
+
+DB_PATH = default_data_dir() / "agent_penguin.db"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS command_outputs (

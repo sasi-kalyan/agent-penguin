@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architecture - Agent Penguin</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+  <div class="banner"><strong>Beta - for testing only.</strong> Tested on OverTheWire Bandit servers, not on real production systems.</div>
+  <header class="site">
+    <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="32" height="37">Agent Penguin</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="usage.html">Usage</a>
+      <a href="architecture.html" aria-current="page">Architecture</a>
+      <a href="security.html">Security</a>
+      <a href="releases.html">Releases</a>
+      <a href="status.html">Status</a>
+      <a href="https://github.com/sasi-kalyan/agent-penguin" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Architecture</h1>
+    <p>Agent Penguin is a single web application (FastAPI) that sits between the engineer, a local language model and the remote server. Everything between the model and the server passes through guardrails and a human approval.</p>
+
+    <img class="diagram" src="assets/agent-penguin-architecture.png" alt="Agent Penguin architecture diagram">
+
+    <h2>The flow</h2>
+    <ol>
+      <li>An engineer signs in and describes an error in the browser.</li>
+      <li>The orchestrator sanitizes the text and asks the local model what to check.</li>
+      <li>The model proposes one command. The validator checks it against the read-only allowlist.</li>
+      <li>The engineer approves or rejects the command in the browser.</li>
+      <li>An approved command runs over SSH, and its output is streamed back.</li>
+      <li>The output is sanitized and stored. Only the sanitized text goes back to the model.</li>
+      <li>The loop repeats until the model writes a root-cause analysis with evidence and a recommendation, or until it reaches six model calls.</li>
+      <li>Every proposal, decision and execution is written to the audit log.</li>
+    </ol>
+
+    <h2>Components</h2>
+    <table>
+      <tr><th>Component</th><th>What it does</th></tr>
+      <tr><td>Web UI and API</td><td>Sign-in, the Tunnelizer page, the model activity panel, the approval panel, live output and the audit trail. Served by FastAPI.</td></tr>
+      <tr><td>Orchestrator</td><td>Runs the investigation loop in a background thread. It caps the number of model calls and keeps each investigation private to its owner.</td></tr>
+      <tr><td>LLM client</td><td>Talks to a local Ollama server. The default model is <code>qwen2.5-coder</code>, and you can choose another installed model.</td></tr>
+      <tr><td>Validator</td><td>A deterministic allowlist. It rejects shell operators, <code>sudo</code>, writes, follow flags and credential files.</td></tr>
+      <tr><td>SSH runner</td><td>Opens a paramiko SSH connection and runs each approved command with <code>exec_command</code>. It streams stdout, stderr and the exit status, one command at a time per session.</td></tr>
+      <tr><td>Sanitizer</td><td>Redacts private keys, cloud keys, bearer tokens, <code>password=</code> values, emails, IPv4 addresses and long opaque tokens.</td></tr>
+      <tr><td>Storage</td><td>SQLite. Holds sanitized command output, users and sign-in sessions, and the audit log.</td></tr>
+      <tr><td>Audit log</td><td>Hash-chained and append-only. Each entry stores the hash of the previous one, and database triggers refuse updates and deletes.</td></tr>
+    </table>
+
+    <h2>Design decisions</h2>
+    <h3>Local model</h3>
+    <p>Server logs can contain sensitive data. Running the model locally keeps them inside your network. The model can be swapped later.</p>
+    <h3>Sanitized-only storage</h3>
+    <p>Raw output stays in memory and is dropped. The database keeps the sanitized text, a SHA-256 hash and byte count of the raw output, and the redaction counts. This keeps storage small and avoids holding secrets.</p>
+    <h3>The validator and the approval are the real controls</h3>
+    <p>The model's reasoning is shown to help you follow along, but it can be wrong or overconfident. What actually limits the agent is the allowlist, your approval, and the permissions of the SSH account.</p>
+    <h3>Self-hosted</h3>
+    <p>The app is designed to run on your machine or inside your network, for example in a container. A website cannot reach into a visitor's network, so there is no central hosted version.</p>
+
+    <h2>Not built yet</h2>
+    <ul>
+      <li>Persistent investigations and sessions (they are in memory today).</li>
+      <li>Host-key verification and key-based or vault-based SSH credentials.</li>
+      <li>HTTPS in the app itself (use a reverse proxy).</li>
+      <li>Single sign-on and self-service password reset.</li>
+    </ul>
+  </main>
+
+  <footer class="site">Idea and agent created by <a href="https://github.com/sasi-kalyan" target="_blank" rel="noopener noreferrer">sasi-kalyan</a> | Agent Version 1.0.0-beta</footer>
+</body>
+</html>

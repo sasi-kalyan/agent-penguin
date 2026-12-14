@@ -68,7 +68,14 @@
     }
   }
 
+  function buildBanner() {
+    return el("div", { className: "beta-banner", role: "note" },
+      el("strong", {}, "Beta - for testing only. "),
+      "Tested on OverTheWire Bandit servers, not on real production systems. Development in progress; do not point it at production servers.");
+  }
+
   document.head.append(el("link", { rel: "icon", type: "image/svg+xml", href: "/static/logo.svg" }));
+  document.body.prepend(buildBanner());
   document.body.prepend(buildHeader());
   document.body.append(buildFooter());
   showUser();

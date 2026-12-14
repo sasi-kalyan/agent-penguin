@@ -15,6 +15,7 @@
     #status { margin-top: 1rem; padding: 0.75rem; border-radius: 6px; display: none; }
     #status.ok { display: block; background: #e7f6ec; color: #17602c; }
     #status.error { display: block; background: #fdecea; color: #8a1c12; }
+    #status.info { display: block; background: #fff8e5; color: #6b4a00; }
     #terminal-box { margin-top: 1rem; height: 420px; overflow: hidden; border-radius: 6px; background: #111; }
     #terminal { margin: 0; height: 100%; overflow: auto; padding: 0.75rem; box-sizing: border-box; color: #e6e6e6;
                 font-family: Consolas, monospace; font-size: 0.9rem; white-space: pre; }
@@ -70,7 +71,7 @@
 
       <label for="password">Password</label>
       <input id="password" type="password" required>
-      <p style="color: #8a1c12; font-weight: 600; font-family: Consolas, monospace;">Test purpose only: use the provided credentials to connect to the Bandit lab server, Password:<span style="background-color: black; color: white; padding: 0 0.5rem;">bandit0</span></p>
+      <p style="color: #8a1c12;">Test purpose only: use the provided credentials to connect to the Bandit lab server, Password:<span style="background-color: black; color: white; padding: 0 0.5rem;">bandit0</span></p>
 
       <button type="submit" id="connect-btn">Open SSH session</button>
     </fieldset>
@@ -220,6 +221,7 @@
     connectForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       connectBtn.disabled = true;
+      showStatus("Connecting... this can take up to 30 seconds on a slow link.", "info");
       try {
         const data = await postJson("/sessions", {
           hostname: document.getElementById("hostname").value.trim(),
@@ -233,7 +235,7 @@
         sendBtn.disabled = false;
         problemInput.disabled = false;
         investigateBtn.disabled = false;
-        showStatus(`Connected to ${data.username}@${data.hostname}:${data.port}. A terminal window was also opened for you to watch.`, "ok");
+        showStatus(`Connected to ${data.username}@${data.hostname}:${data.port}. Every command is shown here before it runs and is recorded in the audit trail.`, "ok");
       } catch (err) {
         showStatus(err.message, "error");
       } finally {
