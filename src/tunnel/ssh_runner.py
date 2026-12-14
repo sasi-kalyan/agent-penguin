@@ -12,11 +12,26 @@ def _now() -> str:
 
 
 class SSHRunner:
+    CONNECT_TIMEOUT = 30
+
     def __init__(self, hostname: str, port: int, username: str, password: str):
         self._client = paramiko.SSHClient()
         self._client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        self._client.connect(hostname, port=port, username=username, password=password,
-                             timeout=15, look_for_keys=False, allow_agent=False)
+        try:
+            # The TCP connect, the SSH banner and the login each get their own allowance; slow links need it.
+            self._client.connect(hostname, port=port, username=username, password=password,
+                                 timeout=self.CONNECT_TIMEOUT, banner_timeout=self.CONNECT_TIMEOUT,
+                                 auth_timeout=self.CONNECT_TIMEOUT, look_for_keys=False, allow_agent=False)
+        except TimeoutError as exc:
+            self._client.close()
+            raise ConnectionError(f"No response from {hostname}:{port} within {self.CONNECT_TIMEOUT} seconds. "
+                                  "Check the host, the port and your network, then try again.") from exc
+        except paramiko.AuthenticationException as exc:
+            self._client.close()
+            raise ConnectionError(f"Login rejected for {username}@{hostname}:{port}. Check the username and password.") from exc
+        except Exception:
+            self._client.close()
+            raise
         self._lock = threading.Lock()
 
     def run(self, command: str, timeout: int = 60, on_output=None) -> dict:
