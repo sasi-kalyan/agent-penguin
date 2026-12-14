@@ -13,3 +13,4 @@ body { margin: 0; font-family: system-ui, sans-serif; color: var(--ink); min-hei
 .site-main.wide { max-width: 860px; }
 .site-footer { padding: 1rem 1.5rem; border-top: 1px solid var(--line); background: #fafafa; text-align: center; font-size: 0.88rem; color: var(--muted); }
 .site-footer a { color: var(--brand); }
+.beta-banner { padding: 0.5rem 1.5rem; background: #fff4d6; color: #5c4200; border-bottom: 1px solid #f0d58a; font-size: 0.88rem; text-align: center; }

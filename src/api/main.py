@@ -1,3 +1,5 @@
+import os
+import sys
 import uuid
 from pathlib import Path
 from typing import Any
@@ -19,10 +21,15 @@ from storage.db import get_command_output, list_command_outputs
 from tunnel.ssh_client import DEFAULT_HOST, DEFAULT_PORT, DEFAULT_USER, open_ssh_window
 from tunnel.ssh_runner import SSHRunner
 
-VERSION = "1.0"
+VERSION = "1.0.0-beta"
 GITHUB_URL = "https://github.com/sasi-kalyan/agent-penguin"
 
-app = FastAPI(title="Agent Penguin API", version=f"v{VERSION}.0")
+# The extra Windows terminal window is only a viewer; commands always run through SSHRunner.
+OPEN_TERMINAL = os.environ.get("AGENT_PENGUIN_OPEN_TERMINAL") == "1" and sys.platform == "win32"
+# First-run setup is limited to the local machine unless the operator opts in (e.g. inside Docker).
+ALLOW_REMOTE_SETUP = os.environ.get("AGENT_PENGUIN_ALLOW_REMOTE_SETUP") == "1"
+
+app = FastAPI(title="Agent Penguin API", version=VERSION)
 
 # In-memory store: session_id -> SSH connection used to run commands, and who opened it
 sessions: dict[str, SSHRunner] = {}
@@ -62,7 +69,9 @@ class CommandOutput(BaseModel):
 
 
 STATIC_DIR = Path(__file__).with_name("static")
-ASSETS_DIR = Path(__file__).resolve().parents[2] / "assets"
+# A PyInstaller bundle unpacks data files under sys._MEIPASS instead of the source tree.
+_BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+ASSETS_DIR = _BUNDLE_ROOT / "assets"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 if ASSETS_DIR.is_dir():
     app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
@@ -110,6 +119,23 @@ def auth_status() -> dict[str, bool]:
     return {"has_users": users.has_users()}
 
 
+@app.post("/auth/setup", status_code=201)
+def setup_first_user(body: LoginRequest, request: Request, response: Response) -> dict[str, str]:
+    """Create the first account. Refused once any user exists."""
+    host = request.client.host if request.client else ""
+    if not ALLOW_REMOTE_SETUP and host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        raise HTTPException(status_code=403, detail="First-run setup is only allowed from this machine")
+    if users.has_users():
+        raise HTTPException(status_code=409, detail="Setup is already complete")
+    try:
+        users.create_user(body.username, body.password)
+    except users.UserError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    audit.log_event("user_created", body.username, detail={"via": "first_run_setup"})
+    set_login_cookie(response, users.create_login_session(body.username))
+    return {"username": body.username}
+
+
 @app.post("/auth/login")
 def login(body: LoginRequest, request: Request, response: Response) -> dict[str, str]:
     key = client_key(request, body.username)
@@ -155,7 +181,8 @@ def create_session(body: SessionCreate, user: str = Depends(require_user)) -> Se
         audit.log_event("session_failed", user, detail={"host": body.hostname, "port": body.port,
                                                         "username": body.username, "error": str(exc)})
         raise HTTPException(status_code=502, detail=f"SSH connection failed: {exc}")
-    open_ssh_window(body.username, body.hostname, body.port)
+    if OPEN_TERMINAL:
+        open_ssh_window(body.username, body.hostname, body.port)
     session_id = uuid.uuid4().hex
     sessions[session_id] = runner
     session_owners[session_id] = user
