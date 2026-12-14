@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security - Agent Penguin</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+  <div class="banner"><strong>Beta - for testing only.</strong> Tested on OverTheWire Bandit servers, not on real production systems.</div>
+  <header class="site">
+    <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="32" height="37">Agent Penguin</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="usage.html">Usage</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="security.html" aria-current="page">Security</a>
+      <a href="releases.html">Releases</a>
+      <a href="status.html">Status</a>
+      <a href="https://github.com/sasi-kalyan/agent-penguin" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Security</h1>
+    <p>The browser shows what the agent runs, but the server must also be able to refuse anything dangerous. Use the layers below together. This is a prototype, so read the limits at the end.</p>
+
+    <h2>Trusting what runs on the server</h2>
+    <ol>
+      <li><strong>Make writes impossible.</strong> Connect with a dedicated least-privilege SSH account: no <code>sudo</code>, no write access to anything important, and read access only to what troubleshooting needs. This is the strongest control, because the server enforces it even if the validator has a gap.</li>
+      <li><strong>Review in the browser.</strong> Each command is shown in full before it runs, runs only after approval, and appears in the audit trail with who approved it.</li>
+      <li><strong>Keep a record the app cannot change.</strong> Enable <code>auditd</code> or <code>sshd</code> command logging for the agent's account on the host and compare it with the audit trail.</li>
+    </ol>
+    <p>For example, on RHEL: create the account with <code>useradd --create-home --shell /bin/bash penguin-ro</code>, do not add it to the <code>wheel</code> group, and add an <code>auditd</code> rule such as <code>-a always,exit -F arch=b64 -S execve -F auid=&lt;uid of penguin-ro&gt; -k penguin</code>. Adjust the details to your security policy.</p>
+
+    <h2>What the app does</h2>
+    <table>
+      <tr><th>Control</th><th>How it works</th></tr>
+      <tr><td>Read-only allowlist</td><td>A command that is not on the allowlist, or that uses a shell operator, <code>sudo</code>, a write or a credential file, is rejected before it reaches SSH.</td></tr>
+      <tr><td>Approval</td><td>Commands run only after the user approves them. The server runs the stored command, not one supplied by the browser.</td></tr>
+      <tr><td>Sanitizing</td><td>Secrets are redacted from output and from the user's problem text before storage and before the model sees them.</td></tr>
+      <tr><td>Prompt-injection defense</td><td>Output is wrapped in tags and the model is told to treat it as data. The validator is the real defense, because the model can still be fooled.</td></tr>
+      <tr><td>Sign-in</td><td>Passwords are hashed with scrypt. Sessions last 8 hours, and the token is stored only as a hash. The cookie is HttpOnly and SameSite=Strict. Five failed attempts block that user and address for five minutes.</td></tr>
+      <tr><td>Per-user isolation</td><td>Each user can see and use only their own sessions, investigations and audit entries.</td></tr>
+      <tr><td>Audit log</td><td>Records the user, the model, the validator and the system. It is hash-chained, and the database refuses updates and deletes. If an approval cannot be recorded, the command does not run.</td></tr>
+    </table>
+
+    <h2>What the audit chain can and cannot prove</h2>
+    <p>The integrity check detects edits or deletions in the middle of the log. Someone who can rewrite the whole database file can rebuild the chain, and removing only the newest entries is visible only if you saved an earlier head hash elsewhere. Export the head hash to an external system on a schedule, and keep the host-side logs described above.</p>
+
+    <h2>Known limits</h2>
+    <ul>
+      <li>This is a prototype tested only on OverTheWire Bandit servers.</li>
+      <li><code>cat</code> and <code>grep</code> can read any file the SSH user can read, so the account's permissions matter most.</li>
+      <li>The sanitizer is regex-based. It can miss secrets, and it can over-redact long strings.</li>
+      <li>Unknown SSH host keys are accepted automatically. Host-key verification is not built yet.</li>
+      <li>A command that times out closes the channel, but the process on the server may keep running.</li>
+      <li>The SSH password is held in memory for the life of the session.</li>
+      <li>There is no HTTPS in the app. Use a TLS reverse proxy, and set <code>AGENT_PENGUIN_SECURE_COOKIES=1</code>.</li>
+      <li>The sign-in throttle is kept in memory and resets when the app restarts.</li>
+      <li>The app has not had an independent security review.</li>
+    </ul>
+
+    <h2>Reporting a problem</h2>
+    <p>Open an issue on <a href="https://github.com/sasi-kalyan/agent-penguin/issues" target="_blank" rel="noopener noreferrer">GitHub</a>. Please do not include real credentials or customer data.</p>
+  </main>
+
+  <footer class="site">Idea and agent created by <a href="https://github.com/sasi-kalyan" target="_blank" rel="noopener noreferrer">sasi-kalyan</a> | Agent Version 1.0.0-beta</footer>
+</body>
+</html>

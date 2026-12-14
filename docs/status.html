@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Status - Agent Penguin</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+  <div class="banner"><strong>Beta - for testing only.</strong> Tested on OverTheWire Bandit servers, not on real production systems.</div>
+  <header class="site">
+    <a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="32" height="37">Agent Penguin</a>
+    <nav class="site" aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="getting-started.html">Getting started</a>
+      <a href="usage.html">Usage</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="security.html">Security</a>
+      <a href="releases.html">Releases</a>
+      <a href="status.html" aria-current="page">Status</a>
+      <a href="https://github.com/sasi-kalyan/agent-penguin" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Project status</h1>
+
+    <div class="notice"><strong>Development in progress. Prototype for testing only.</strong> Version 1.0.0-beta has been tested on OverTheWire Bandit servers. It has not been tested on real production instances. Do not use it on production servers.</div>
+
+    <h2>What "beta" means</h2>
+    <p>A beta version has its main features built and is released so people can try it and report problems. It is not finished or production-ready:</p>
+    <ul>
+      <li>Bugs and rough edges are expected.</li>
+      <li>Features and behavior can change between versions.</li>
+      <li>It may not have been tested on every kind of system.</li>
+      <li>Your feedback is the point of the release.</li>
+    </ul>
+    <p>Version <strong>1.0.0-beta</strong> is the first beta of version 1.0. The "1.0" says which release the features are aiming for. The "beta" says it is not yet the finished 1.0.</p>
+
+    <h2>What has been tested</h2>
+    <table>
+      <tr><th>Area</th><th>Status</th></tr>
+      <tr><td>Automated unit tests (validator, sanitizer, investigation loop, audit log, sign-in)</td><td>Passing</td></tr>
+      <tr><td>Connecting and running read-only commands on OverTheWire Bandit servers</td><td>Tested</td></tr>
+      <tr><td>Local model (<code>qwen2.5-coder</code>, a 7B model) proposing commands and writing an analysis</td><td>Tested with Bandit-style tasks. The model can overstate its evidence.</td></tr>
+      <tr><td>Windows app build, and starting it</td><td>Built and started on one development machine only</td></tr>
+      <tr><td>Docker image and compose file</td><td>Written but not yet built or run</td></tr>
+      <tr><td>Real production or enterprise Linux (RHEL) servers</td><td><strong>Not tested</strong></td></tr>
+      <tr><td>Independent security review</td><td><strong>Not done</strong></td></tr>
+      <tr><td>Many users at once, or long-running use</td><td><strong>Not tested</strong></td></tr>
+    </table>
+
+    <h2>Please do</h2>
+    <ul>
+      <li>Try it on lab or throwaway servers.</li>
+      <li>Use a least-privilege read-only SSH account.</li>
+      <li>Read every command before you approve it, and read the model's analysis critically.</li>
+      <li>Report bugs and ideas on <a href="https://github.com/sasi-kalyan/agent-penguin/issues" target="_blank" rel="noopener noreferrer">GitHub</a>.</li>
+    </ul>
+
+    <h2>Please do not</h2>
+    <ul>
+      <li>Point it at production servers or accounts with write or administrator access.</li>
+      <li>Rely on the model's analysis without checking the evidence.</li>
+      <li>Expose the app to the internet without HTTPS and a reverse proxy.</li>
+    </ul>
+
+    <h2>Cost</h2>
+    <p>The current beta is free. A paid edition with extra features may come later.</p>
+  </main>
+
+  <footer class="site">Idea and agent created by <a href="https://github.com/sasi-kalyan" target="_blank" rel="noopener noreferrer">sasi-kalyan</a> | Agent Version 1.0.0-beta</footer>
+</body>
+</html>
